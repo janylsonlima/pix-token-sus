@@ -734,7 +734,7 @@ const icon = name => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="c
 const app = document.querySelector('#app');
 const topTools = document.querySelector('#top-tools');
 const announcement = document.querySelector('#announcement');
-const recordPrefix = 'pix-token:sus:result:v1:';
+const importPrefix = 'pix-token:sus:import:v1:';
 const tabKey = 'pix-token:sus:tab:v1';
 const uploadPrefix = 'pix-token:sus:upload:v1:';
 const onlineVersion = /^https?:$/.test(location.protocol);
@@ -816,7 +816,7 @@ let appMessage = '';
 let terminalMessage = '';
 let storageNotice = '';
 let adminNotice = '';
-const memory = new Map();
+const importedRecords = new Map();
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const shortId = id => String(id).slice(0,8);
 const randomHex = bytes => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), n => n.toString(16).padStart(2,'0')).join('');
@@ -828,11 +828,11 @@ const say = message => { announcement.textContent = message; };
 document.querySelector('#mark').innerHTML = icon('pix');
 
 function readRecords() {
-  const all = new Map(memory);
+  const all = new Map(importedRecords);
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key?.startsWith(recordPrefix)) continue;
+      if (!key?.startsWith(importPrefix)) continue;
       try {
         const result = JSON.parse(localStorage.getItem(key));
         const existing = all.get(result.id);
@@ -846,9 +846,9 @@ function readRecords() {
   }
   return [...all.values()].sort((a,b) => b.startedAt - a.startedAt);
 }
-function storeRecord(record) {
-  memory.set(record.id, structuredClone(record));
-  try { localStorage.setItem(recordPrefix + record.id,JSON.stringify(record)); }
+function storeImportedRecord(record) {
+  importedRecords.set(record.id, structuredClone(record));
+  try { localStorage.setItem(importPrefix + record.id,JSON.stringify(record)); }
   catch { storageNotice = 'O armazenamento local está indisponível. Baixe os registros antes de fechar a página.'; }
 }
 function queueUpload(record) {
@@ -926,7 +926,6 @@ async function flushUploads() {
 }
 function saveCurrent() {
   current.updatedAt = Math.max(Date.now(),current.updatedAt+1);
-  storeRecord(current);
   try { sessionStorage.setItem(tabKey,JSON.stringify(current)); } catch {}
   queueUpload(current);
 }
@@ -1374,7 +1373,7 @@ function dashboard() {
   const commentCount = experience.filter(r=>r.experience.comment.trim()).length;
   const conversion = total ? `${Math.round(surveys / total * 100)}%` : '—';
   return `<section class="dashboard" aria-labelledby="stage-title">
-    <div class="dash-head"><div><p class="eyebrow">Área administrativa</p><h2 id="stage-title" tabindex="-1">Resultados do teste SUS</h2><p class="hint">Escala de Usabilidade de Sistema em português do Brasil. Os registros são desta versão do questionário.</p></div>
+    <div class="dash-head"><div><p class="eyebrow">Área administrativa</p><h2 id="stage-title" tabindex="-1">Resultados do teste SUS</h2><p class="hint">Escala de Usabilidade de Sistema em português do Brasil. O painel reúne resultados recebidos online e arquivos que você importou.</p></div>
       <div class="actions dash-actions">
         <button class="btn alt" data-action="refresh-results" ${adminLoading ? 'disabled' : ''}>${icon('refresh')} Atualizar resultados</button>
         <input type="file" id="import-file" accept="application/json,.json" hidden>
@@ -1604,7 +1603,7 @@ async function importResults(file) {
     for (const r of data.records) {
       const previous = existing.get(r.id);
       if (previous && (r.updatedAt <= previous.updatedAt || previous.status !== 'em andamento' && r.status === 'em andamento')) continue;
-      storeRecord(r);
+      storeImportedRecord(r);
       existing.set(r.id,r);
       count++;
     }
@@ -1965,7 +1964,7 @@ document.addEventListener('submit', event => {
   }
 });
 window.addEventListener('storage', event => {
-  if (view === 'admin' && active && !adminRecordId && event.key?.startsWith(recordPrefix)) render(null);
+  if (view === 'admin' && active && !adminRecordId && event.key?.startsWith(importPrefix)) render(null);
 });
 window.addEventListener('online', () => scheduleUpload(0));
 window.addEventListener('pagehide', () => {
