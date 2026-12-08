@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { notifyCompletedResult } from '../lib/result-email.mjs';
 
 const stages = new Set(['home','token','limit','options','review','generated','manage','history',
   'terminal','identification','entry','confirm','processing','paid','survey','done']);
@@ -145,6 +146,10 @@ async function list(request, url) {
 async function save(body) {
   const record = readRecord(body.record);
   if (!record || typeof body.writeKey !== 'string' || !keyFormat.test(body.writeKey)) return invalid();
+  async function saved() {
+    if (record.instrument === susInstrument && record.status === 'concluido') await notifyCompletedResult(record.id);
+    return reply(200,{saved:true});
+  }
   const writeHash = hash(body.writeKey);
   const filter = {id:'eq.'+record.id,select:'record,write_token_hash,updated_at'};
   // Compare the stored timestamp in the write filter so a concurrent save cannot overwrite a newer result.
@@ -158,7 +163,7 @@ async function save(body) {
         body:JSON.stringify({id:record.id,record,write_token_hash:writeHash})
       });
       if (!inserted.ok) return unavailable();
-      if ((await inserted.json()).length) return reply(200,{saved:true});
+      if ((await inserted.json()).length) return saved();
       continue;
     }
     const storedHash = existing.write_token_hash;
@@ -166,7 +171,7 @@ async function save(body) {
         !timingSafeEqual(Buffer.from(storedHash,'hex'),Buffer.from(writeHash,'hex'))) return forbidden();
     if (existing.record.instrument !== record.instrument) return invalid();
     if (existing.record.updatedAt >= record.updatedAt || existing.record.status !== 'em andamento') {
-      return reply(200,{saved:true});
+      return saved();
     }
     const updated = await database({
       id:filter.id,write_token_hash:'eq.'+writeHash,
@@ -176,7 +181,7 @@ async function save(body) {
       body:JSON.stringify({record,updated_at:new Date().toISOString()})
     });
     if (!updated.ok) return unavailable();
-    if ((await updated.json()).length) return reply(200,{saved:true});
+    if ((await updated.json()).length) return saved();
   }
   return reply(409,{error:'O registro está sendo atualizado. Tente novamente.'});
 }
