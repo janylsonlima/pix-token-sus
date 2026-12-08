@@ -650,6 +650,12 @@ main[data-view=login] .center-card { max-width:420px; gap:14px }
 #login label,#intake label { display:block; margin-bottom:5px }
 #login .actions .btn { flex:1 }
 .option { border-radius:8px; background:#fff; font-weight:570 }
+.experience-fields { display:grid; gap:12px; }
+.experience-field { display:grid; gap:6px; min-width:0; background:#fafafa; border:1px solid var(--border); padding:12px; border-radius:8px; }
+.experience-field select { width:100%; min-height:42px; border:1px solid var(--input-border); background:#fff; color:var(--foreground); border-radius:8px; padding:7px 9px; font:inherit; }
+.experience-field label { display:grid; gap:3px; }
+.experience-field small { color:var(--muted-foreground); }
+.research-note { margin-top:12px; }
 .option:has(input:checked) { background:#f1f4ff; border-color:#adbcf8 }
 .good { background:#e9f7ef; color:#146947 }
 .dash-head { gap:12px; align-items:start }
@@ -757,10 +763,17 @@ const questions = [
   'Eu me senti muito seguro usando o sistema.',
   'Eu precisei aprender muitas coisas antes que pudesse utilizar esse sistema.'
 ];
+const experienceItems = [
+  {label:'Conveniência', statement:'O Pix Token seria conveniente para mim em situações em que eu estivesse sem o celular.'},
+  {label:'Confiança', statement:'Confiei que o pagamento seria realizado conforme os dados exibidos na maquininha.'},
+  {label:'Segurança percebida', statement:'A forma de confirmar o pagamento me pareceu segura.'},
+  {label:'Satisfação', statement:'Fiquei satisfeito com a experiência de usar o Pix Token.'},
+  {label:'Intenção de uso', statement:'Eu consideraria usar o Pix Token se essa opção estivesse disponível.'}
+];
 const isRating = value => Number.isInteger(value) && value >= 1 && value <= 5;
 function susScore(record) {
   const {answers} = record;
-  if (record.status !== 'concluido' || answers.length !== questions.length || !answers.every(isRating)) return null;
+  if (answers.length !== questions.length || !answers.every(isRating)) return null;
   return 2.5 * answers.reduce((total,value,index) => total + (index%2 === 0 ? value-1 : 5-value),0);
 }
 let view = 'intro';
@@ -975,7 +988,7 @@ function overviewCard(symbol,title,text) {
 function intro() {
   return `<section class="hero" aria-labelledby="intro-title">
     <div class="intro">
-      <p class="eyebrow">${icon('survey')} Teste de usabilidade · cerca de 7 min</p>
+      <p class="eyebrow">${icon('survey')} Teste de usabilidade · cerca de 8 min</p>
       <h1 id="intro-title" tabindex="-1">Pague com Pix Token</h1>
       <p class="lead">Imagine que vai sair para correr sem o celular. Antes de sair, prepare um Pix Token no app bancário. Depois, simule uma compra de <strong>R$ 35,00</strong> no Café do Parque usando a maquininha.</p>
       <form id="intake" aria-describedby="intro-privacy">
@@ -996,7 +1009,7 @@ function intro() {
   <section class="overview" aria-label="Etapas do teste">
     ${overviewCard('phone','App bancário','Gere o Pix Token')}
     ${overviewCard('reader','Maquininha','Use o token na compra simulada')}
-    ${overviewCard('survey','Questionário','Avalie o sistema com 10 afirmações')}
+    ${overviewCard('survey','Questionário','Responda à escala SUS e conte como foi')}
   </section>`;
 }
 function stepper(index) {
@@ -1248,10 +1261,33 @@ function terminal() {
     </div></div>
   </section>`;
 }
+function experienceSurvey() {
+  return `${stepper(2)}<section class="center-card" aria-labelledby="stage-title">
+    <p class="eyebrow">Etapa 3 de 3 · Perguntas complementares</p>
+    <h2 id="stage-title" tabindex="-1">Como foi a experiência?</h2>
+    <p class="hint">Indique quanto você concorda com cada afirmação sobre a compra simulada.</p>
+    <form id="experience-survey">
+      <div class="experience-fields">${experienceItems.map((item,i)=>`<div class="experience-field">
+        <label for="experience-${i}"><small>${item.label}</small>${item.statement}</label>
+        <select id="experience-${i}" name="experience-${i}" data-experience-index="${i}" required>
+          <option value="">Selecione uma resposta</option>
+          ${responseOptions.map((option,index)=>`<option value="${index+1}" ${current.experience.answers[i] === index+1 ? 'selected' : ''}>${option}</option>`).join('')}
+        </select>
+      </div>`).join('')}</div>
+      <div><label for="experience-comment">Em que ponto da jornada você teve mais dificuldade ou o que mudaria? (opcional)</label>
+        <textarea id="experience-comment" name="comment" maxlength="1200" aria-describedby="experience-comment-hint">${escapeHtml(current.experience.comment)}</textarea>
+        <p class="hint" id="experience-comment-hint">Evite incluir dados pessoais ou bancários.</p>
+      </div>
+      <div class="actions"><button class="btn alt" type="button" data-action="previous-question">Voltar ao SUS</button>
+        <button class="btn">Enviar respostas ${icon('arrow')}</button></div>
+    </form>
+  </section>`;
+}
 function survey() {
   if (currentScreenName() === 'end') {
     return `${stepper(2)}<section class="center-card" aria-labelledby="device-title">${endConfirmation()}</section>`;
   }
+  if (current.page === questions.length) return experienceSurvey();
   const index = current.page;
   const answer = current.answers[index];
   return `${stepper(2)}<section class="center-card" aria-labelledby="stage-title">
@@ -1264,7 +1300,7 @@ function survey() {
         `<label class="option"><input type="radio" name="answer" value="${i+1}" ${answer === i+1 ? 'checked' : ''}>${option}</label>`).join('')}</div>
       </fieldset><p class="error" id="survey-error" role="alert" hidden></p>
       <div class="actions">${index > 0 ? '<button class="btn alt" type="button" data-action="previous-question">Voltar</button>' : '<span></span>'}
-      <button class="btn">${index === questions.length-1 ? 'Enviar respostas' : 'Próxima afirmação'} ${icon('arrow')}</button></div>
+      <button class="btn">${index === questions.length-1 ? 'Continuar para as perguntas complementares' : 'Próxima afirmação'} ${icon('arrow')}</button></div>
     </form>
   </section>`;
 }
@@ -1284,6 +1320,11 @@ function validAuthorization(token) {
     && /^[0-9]{6}$/.test(token.code) && [30,120,1440].includes(token.minutes)
     && [1,3,5].includes(token.uses) && typeof token.canceled === 'boolean';
 }
+function validExperience(experience) {
+  return experience && Array.isArray(experience.answers) && experience.answers.length === experienceItems.length
+    && experience.answers.every(a => a === null || isRating(a))
+    && typeof experience.comment === 'string' && experience.comment.length <= 1200;
+}
 function validRecord(r) {
   if (!r || typeof r !== 'object' || !/^[0-9a-f]{32}$/.test(r.id)
       || typeof r.name !== 'string' || !r.name.trim() || r.name.length > 60 || r.instrument !== instrument
@@ -1294,7 +1335,8 @@ function validRecord(r) {
   return goodTime(r.startedAt) && r.startedAt > 0 && goodTime(r.updatedAt)
     && ['bankAt','terminalAt','paidAt','surveyAt','endedAt'].every(k => r[k] === null || goodTime(r[k]))
     && ['wrong','retries','checks','review','idErrors','canceledPayments'].every(k => goodCount(r[k]))
-    && goodCount(r.page) && r.page < questions.length
+    && goodCount(r.page) && r.page <= questions.length
+    && (r.experience === undefined ? r.page < questions.length : validExperience(r.experience))
     && r.config && typeof r.config.amount === 'string' && r.config.amount.length <= 22
     && goodCount(r.config.limit) && [0,30,120,1440].includes(r.config.minutes) && [0,1,3,5].includes(r.config.uses)
     && (r.authorization === null || validAuthorization(r.authorization))
@@ -1306,7 +1348,8 @@ function validRecord(r) {
     && (r.status === 'em andamento' ? r.endedAt === null : r.endedAt !== null)
     && (!['generated','terminal','identification','entry','confirm','processing','paid','survey','done'].includes(r.stage) || r.authorization !== null)
     && (r.status !== 'concluido' || (r.stage === 'done' && r.bankAt !== null && r.terminalAt !== null
-      && r.paidAt !== null && r.surveyAt !== null && r.answers.every(isRating)));
+      && r.paidAt !== null && r.surveyAt !== null && r.answers.every(isRating)
+      && (r.experience === undefined || r.page === questions.length && r.experience.answers.every(isRating))));
 }
 function duration(r,start,end) {
   return r[start] === null || r[end] === null ? NaN : Math.max(0,r[end] - r[start]);
@@ -1325,8 +1368,10 @@ function dashboard() {
   const completed = records.filter(r => r.status === 'concluido');
   const total = records.length;
   const paid = records.filter(r => r.paidAt !== null);
-  const scores = completed.map(susScore).filter(score=>score !== null);
-  const surveys = scores.length;
+  const scores = records.map(susScore).filter(score=>score !== null);
+  const surveys = completed.length;
+  const experience = completed.filter(r=>r.experience);
+  const commentCount = experience.filter(r=>r.experience.comment.trim()).length;
   const conversion = total ? `${Math.round(surveys / total * 100)}%` : '—';
   return `<section class="dashboard" aria-labelledby="stage-title">
     <div class="dash-head"><div><p class="eyebrow">Área administrativa</p><h2 id="stage-title" tabindex="-1">Resultados do teste SUS</h2><p class="hint">Escala de Usabilidade de Sistema em português do Brasil. Os registros são desta versão do questionário.</p></div>
@@ -1360,9 +1405,17 @@ function dashboard() {
         ${bar('Média',scores.length ? average(scores) : 0,100,decimal(average(scores)))}
         ${bar('Mínimo',scores.length ? Math.min(...scores) : 0,100,scores.length ? decimal(Math.min(...scores)) : '—')}
         ${bar('Máximo',scores.length ? Math.max(...scores) : 0,100,scores.length ? decimal(Math.max(...scores)) : '—')}
-        <p class="hint" style="margin-top:12px">A pontuação é calculada com os 10 itens e expressa em pontos.</p>
+        <p class="hint" style="margin-top:12px">A média considera todas as sessões com os 10 itens SUS respondidos.</p>
       </section>
     </div>
+    <section class="panel"><h3>Percepções complementares</h3>
+      <p class="hint">${experience.length} bloco(s) concluído(s) · médias de 1 a 5</p>
+      ${experienceItems.map((item,i)=>{
+        const values = experience.map(r=>r.experience.answers[i]);
+        return bar(item.label,values.length ? average(values) : 0,5,decimal(average(values)));
+      }).join('')}
+      <p class="hint research-note">${commentCount} comentário(s) nas sessões individuais.</p>
+    </section>
     <section class="panel"><h3>Sessões individuais</h3>
     ${total ? `<div class="table-wrap" tabindex="0" aria-label="Tabela de sessões"><table>
       <thead><tr><th scope="col">Participante</th><th scope="col">Início</th><th scope="col">Status</th><th scope="col">Última etapa</th><th scope="col">Tempo da compra</th><th scope="col">Erros de código</th><th scope="col">SUS</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead>
@@ -1392,6 +1445,10 @@ function detail(record) {
     ${record.authorization ? info('Configuração do último token',`${currency(record.authorization.limit)} · ${validityLabel(record.authorization.minutes)} · ${useLabel(record.authorization.uses)}`) : ''}
   </dl><h3>Respostas</h3>
   <ol class="responses">${questions.map((item,i)=>`<li><strong>${item}</strong><p>${responseOptions[(record.answers[i] || 0)-1] || 'Sem resposta'}</p></li>`).join('')}</ol>
+  <h3>Percepções complementares</h3>
+  ${record.experience ? `<ol class="responses">${experienceItems.map((item,i)=>`<li><strong>${item.label}</strong><p>${responseOptions[(record.experience.answers[i] || 0)-1] || 'Sem resposta'}</p></li>`).join('')}</ol>
+    <h3>Comentário sobre a jornada</h3><p>${escapeHtml(record.experience.comment || 'Sem comentário')}</p>`
+    : '<p class="hint">Nenhuma resposta complementar nesta sessão.</p>'}
   <details><summary>Etapas visitadas</summary><ol>${record.trail.map(step => `<li>${scenarios[step.stage]} · ${elapsed(step.at-record.startedAt)}</li>`).join('')}</ol></details>
   </section>`;
 }
@@ -1520,11 +1577,13 @@ function exportJson(records,name) {
 function exportCsv() {
   const header = ['ID','Participante','Status','Início','Última etapa','Tempo app (s)','Tempo maquininha (s)',
     'Tempo compra (s)','Erros de código','Erros de identificação','Código incompleto','Consultas ao token','Outras opções','Operações canceladas','Pontuação SUS (0–100)',
-    ...questions.map((item,i)=>`SUS ${i+1} · ${item}`)];
+    ...questions.map((item,i)=>`SUS ${i+1} · ${item}`),
+    ...experienceItems.map(item=>item.label),'Comentário sobre a jornada'];
   const secs = n => Number.isFinite(n) ? Math.round(n/1000) : '';
   const lines = readRecords().map(r => [r.id,r.name,statuses[r.status],new Date(r.startedAt).toISOString(),scenarios[r.stage],
     secs(duration(r,'startedAt','bankAt')),secs(duration(r,'terminalAt','paidAt')),secs(duration(r,'startedAt','paidAt')),
-    r.wrong,r.idErrors,r.checks,r.review,r.retries,r.canceledPayments,susScore(r),...r.answers]);
+    r.wrong,r.idErrors,r.checks,r.review,r.retries,r.canceledPayments,susScore(r),...r.answers,
+    ...experienceItems.map((_,i)=>r.experience?.answers[i] ?? ''),r.experience?.comment ?? '']);
   const cell = value => {
     const text = String(value ?? '');
     const safe = /^[\s\u0000-\u001f]*[=+@-]/u.test(text) || /^[\t\r\n]/u.test(text) ? "'" + text : text;
@@ -1823,6 +1882,10 @@ document.addEventListener('click', event => {
   if (view === 'journey' && current) journeyAction(action,button);
 });
 document.addEventListener('input', event => {
+  if (event.target.id === 'experience-comment' && current?.experience) {
+    current.experience.comment = event.target.value;
+    saveCurrent();
+  }
   if (event.target.id === 'terminal-token') setEntry(event.target.value);
   if (event.target.id === 'limit-amount') {
     config().amount = event.target.value;
@@ -1837,6 +1900,11 @@ document.addEventListener('change', event => {
   if (event.target.matches('#options-form input[type=radio]')) {
     config()[event.target.name] = Number(event.target.value);
     showFeedback('#app-feedback','');
+    saveCurrent();
+  }
+  if (event.target.matches('#experience-survey select[data-experience-index]') && current?.experience) {
+    const rating = Number(event.target.value);
+    current.experience.answers[Number(event.target.dataset.experienceIndex)] = isRating(rating) ? rating : null;
     saveCurrent();
   }
   if (event.target.matches('#survey input[type=radio]') && current?.stage === 'survey') {
@@ -1881,6 +1949,15 @@ document.addEventListener('submit', event => {
       render();
       return;
     }
+    current.experience ??= {answers:Array(experienceItems.length).fill(null),comment:''};
+    current.page = questions.length;
+    saveCurrent();
+    render();
+  }
+  if (form.id === 'experience-survey' && view === 'journey' && current.stage === 'survey' && current.experience) {
+    const answers = experienceItems.map((_,i)=>Number(fields.get('experience-'+i)));
+    if (!answers.every(isRating)) return;
+    current.experience = {answers,comment:fields.get('comment').trim()};
     current.status = 'concluido';
     current.endedAt = Date.now();
     view = 'done';

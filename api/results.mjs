@@ -11,6 +11,7 @@ const counts = ['wrong','retries','checks','review','idErrors','canceledPayments
 const authorizationStages = new Set(['generated','terminal','identification','entry','confirm','processing','paid','survey','done']);
 const maxRequestBytes = 192_000;
 const susInstrument = 'sus-br-2022';
+const experienceItemCount = 5;
 const count = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const reply = (status, data) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -26,6 +27,12 @@ function readConfig(value, allowEmpty = false) {
   return {limit,minutes,uses};
 }
 
+function readExperience(value) {
+  if (!value || !Array.isArray(value.answers) || value.answers.length !== experienceItemCount ||
+      !value.answers.every(a => a === null || count(a,5) && a > 0) ||
+      typeof value.comment !== 'string' || value.comment.length > 1200) return null;
+  return {answers:value.answers,comment:value.comment.trim()};
+}
 function readRecord(value) {
   if (!value || typeof value.id !== 'string' || !idFormat.test(value.id) ||
       typeof value.name !== 'string' || !value.name.trim() || value.name.length > 60 ||
@@ -35,6 +42,8 @@ function readRecord(value) {
   if (instrument !== undefined && instrument !== susInstrument) return null;
   const isSus = instrument === susInstrument;
   const itemCount = isSus ? 10 : 4;
+  const experience = value.experience === undefined ? undefined : readExperience(value.experience);
+  if (experience === null || experience && !isSus) return null;
   if (!Number.isSafeInteger(startedAt) || startedAt < 1 || !Number.isSafeInteger(updatedAt) ||
       updatedAt < startedAt || updatedAt > Date.now() + 86_400_000) return null;
   const goodTime = t => Number.isSafeInteger(t) && t >= startedAt && t <= updatedAt;
@@ -47,13 +56,18 @@ function readRecord(value) {
     if (!count(value[key],100_000)) return null;
     record[key] = value[key];
   }
-  if (!count(page,isSus ? itemCount-1 : itemCount) || !Array.isArray(answers) ||
+  if (!count(page,isSus && !experience ? itemCount-1 : itemCount) || !Array.isArray(answers) ||
       answers.length !== (isSus ? itemCount : itemCount+1)) return null;
   const ratings = answers.slice(0,itemCount);
   if (!ratings.every(a => a === null || count(a,5) && a > 0) ||
       !isSus && (typeof answers[4] !== 'string' || answers[4].length > 1200)) return null;
+  if (isSus && page === itemCount && ratings.includes(null)) return null;
   if ((status === 'em andamento') !== (record.endedAt === null) ||
-      status === 'concluido' && (stage !== 'done' || timestamps.some(key => record[key] === null) || ratings.includes(null) || isSus && page !== itemCount-1)) return null;
+      status === 'concluido' && (
+        stage !== 'done' || timestamps.some(key => record[key] === null) || ratings.includes(null) ||
+        isSus && page !== (experience ? itemCount : itemCount-1) ||
+        experience && experience.answers.includes(null)
+      )) return null;
   const config = readConfig(value.config,true);
   if (!config || typeof value.config.amount !== 'string' || value.config.amount.length > 22) return null;
   function readAuthorization(auth) {
@@ -69,7 +83,7 @@ function readRecord(value) {
       !Array.isArray(trail) || trail.length === 0 || trail.length > 1500) return null;
   const past = archived.map(readAuthorization);
   if (past.includes(null) || trail.some(step => !step || !stages.has(step.stage) || !goodTime(step.at))) return null;
-  return {...record,...(isSus ? {instrument} : {}),answers,config:{...config,amount:value.config.amount},authorization,
+  return {...record,...(isSus ? {instrument} : {}),...(experience ? {experience} : {}),answers,config:{...config,amount:value.config.amount},authorization,
     archived:past,trail:trail.map(({stage,at})=>({stage,at}))};
 }
 
